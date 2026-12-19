@@ -57,7 +57,7 @@ spec:
             capabilities: { drop: [ALL] }
           resources:
             requests: { cpu: 100m, memory: 192Mi }
-            limits: { memory: 768Mi }
+            limits: { memory: 1Gi } # two worst-case files at once measured about 680 MB on top of the app
           volumeMounts:
             - { name: tmp, mountPath: /tmp } # large uploads spill here while they are parsed
       volumes:

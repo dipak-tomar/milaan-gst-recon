@@ -9,9 +9,11 @@ import json
 import re
 import zipfile
 from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from itertools import islice
 
 import openpyxl
 
@@ -20,7 +22,10 @@ from .gst import is_valid_gstin
 
 MAX_ROWS = 50_000
 MAX_COLUMNS = 100
-MAX_UNZIPPED = 300 * 1024 * 1024  # an .xlsx is a zip file; a small one can unpack to gigabytes
+MAX_LINE = 64 * 1024
+# An .xlsx is a zip file, and a small one can unpack to gigabytes. 50,000 real rows need about 40 MB.
+MAX_UNZIPPED = 60 * 1024 * 1024
+MAX_SHARED_STRINGS = 20 * 1024 * 1024  # openpyxl keeps all of this part in memory
 
 
 class FileError(ValueError):
@@ -182,8 +187,9 @@ def _find_header(rows: list[tuple]) -> tuple[int, dict[str, int]]:
     for r, row in enumerate(rows[:25]):
         found: dict[str, int] = {}
         for c, cell in enumerate(row):
+            heading = _heading(cell)
             for name, aliases in _COLUMNS.items():
-                if name not in found and _heading(cell) in aliases:
+                if name not in found and heading in aliases:
                     found[name] = c
                     break
         if len(found) > len(best[1]):
@@ -194,22 +200,35 @@ def _find_header(rows: list[tuple]) -> tuple[int, dict[str, int]]:
     return best
 
 
+def _check_workbook(content: bytes) -> None:
+    """Refuse a spreadsheet that would unpack to something huge, before unpacking any of it."""
+    try:
+        members = zipfile.ZipFile(io.BytesIO(content)).infolist()
+    except zipfile.BadZipFile as e:
+        raise FileError("This Excel file could not be opened.") from e
+    # For these two methods zipfile stops at the declared size, so a forged size gains nothing. For bzip2 and LZMA
+    # it does not, and no spreadsheet program writes them.
+    if any(m.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for m in members):
+        raise FileError("This Excel file could not be opened.")
+    shared = sum(m.file_size for m in members if "sharedstrings" in m.filename.lower())
+    if sum(m.file_size for m in members) > MAX_UNZIPPED or shared > MAX_SHARED_STRINGS:
+        raise FileError("This Excel file is too large once unpacked. Export the register as CSV instead.")
+
+
+def _csv_lines(text: str) -> Iterator[str]:
+    for line in io.StringIO(text):
+        if len(line) > MAX_LINE:
+            raise FileError("This CSV file has a line that is too long to be an invoice.")
+        yield line
+
+
 def _read_table(content: bytes, filename: str) -> list[tuple]:
     if filename.lower().endswith((".xlsx", ".xlsm")):
-        try:
-            # Python's zipfile never inflates a member past the size declared here, so a forged size does not help.
-            unzipped = sum(member.file_size for member in zipfile.ZipFile(io.BytesIO(content)).infolist())
-        except zipfile.BadZipFile as e:
-            raise FileError("This Excel file could not be opened.") from e
-        if unzipped > MAX_UNZIPPED:
-            raise FileError("This Excel file is too large once unpacked. Export the register as CSV instead.")
+        _check_workbook(content)
         try:
             book = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-            rows = []
-            for row in book.worksheets[0].iter_rows(values_only=True, max_col=MAX_COLUMNS):
-                rows.append(row)
-                if len(rows) > MAX_ROWS:
-                    break
+            source = book.worksheets[0].iter_rows(values_only=True, max_col=MAX_COLUMNS)
+            rows = list(islice(source, MAX_ROWS + 1))
         except Exception as e:  # openpyxl raises many kinds of error for a damaged file
             raise FileError("This Excel file could not be opened.") from e
     else:
@@ -218,7 +237,7 @@ def _read_table(content: bytes, filename: str) -> list[tuple]:
         except UnicodeDecodeError:
             text = content.decode("cp1252", errors="replace")
         try:
-            rows = [tuple(r) for r in csv.reader(io.StringIO(text))]
+            rows = [tuple(r[:MAX_COLUMNS]) for r in islice(csv.reader(_csv_lines(text)), MAX_ROWS + 1)]
         except csv.Error as e:
             raise FileError("This CSV file could not be read.") from e
     if len(rows) > MAX_ROWS:

@@ -167,7 +167,7 @@ reasons do that better.
 ## Tests
 
 ```bash
-make test           # 149 tests against a real Postgres in Docker
+make test           # 151 tests against a real Postgres in Docker
 make sabotage       # breaks isolation seven ways in a copy and checks that the tests notice
 make lint
 make k8s-validate   # schemas only, no cluster
@@ -179,7 +179,7 @@ Last run on 19 December 2026, on macOS (Apple silicon), Docker 29.6, Postgres 17
 
 | Check | Result |
 |---|---|
-| `make test` | 149 passed |
+| `make test` | 151 passed |
 | `make sabotage` | all 7 noticed |
 | `make k8s-validate` | 30 resources valid, 0 invalid (kubeconform, strict, Kubernetes 1.36 schemas) |
 | `make k8s-e2e` | passed on a single-node kind cluster, Kubernetes 1.37 |

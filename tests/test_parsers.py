@@ -158,9 +158,9 @@ def test_a_spreadsheet_that_unpacks_to_gigabytes_is_refused_unopened():
 
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z, z.open("xl/worksheets/sheet1.xml", "w") as sheet:
-        for _ in range(310):
+        for _ in range(61):
             sheet.write(bytes(1024 * 1024))
-    assert len(out.getvalue()) < 1024 * 1024
+    assert len(out.getvalue()) < 100 * 1024
     with pytest.raises(FileError, match="too large once unpacked"):
         parse_purchase_register(out.getvalue(), "r.xlsx", "2026-11")
 
@@ -171,5 +171,26 @@ def test_absurd_amounts_are_skipped():
 
 
 def test_a_csv_with_one_enormous_field_is_refused_politely():
-    with pytest.raises(FileError, match="could not be read"):
+    with pytest.raises(FileError, match="too long"):
         parse_purchase_register(b"a" * 200_000, "r.csv", "2026-11")
+
+
+def test_a_bzip2_member_with_a_forged_size_is_refused():
+    """zipfile inflates bzip2 without regard to the declared size, so the size check alone would miss this."""
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_BZIP2) as z:
+        z.writestr("xl/workbook.xml", bytes(5 * 1024 * 1024))
+    size = (5 * 1024 * 1024).to_bytes(4, "little")
+    forged = out.getvalue().replace(size, (10).to_bytes(4, "little"))
+    assert zipfile.ZipFile(io.BytesIO(forged)).infolist()[0].file_size == 10
+    with pytest.raises(FileError, match="could not be opened"):
+        parse_purchase_register(forged, "r.xlsx", "2026-11")
+
+
+def test_too_many_rows_and_columns_in_a_csv():
+    with pytest.raises(FileError, match="More than 50,000 rows"):
+        parse_purchase_register(b"a,b\n" * 60_000, "r.csv", "2026-11")
+    wide = f"{HEAD}{',x' * 5000}\n05-11-2026,Acme,{CLIENT},Purchase,1,A/1,100,18,,{',' * 5000}"
+    assert len(parse_purchase_register(wide.encode(), "r.csv", "2026-11").docs) == 1

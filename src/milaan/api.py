@@ -1,4 +1,5 @@
 import hashlib
+import threading
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
@@ -29,6 +30,7 @@ bearer = HTTPBearer(auto_error=False)
 
 
 MAX_OPEN_RUNS = 50
+MAX_PARSING = 2  # files read at once in one process, so that their memory adds up to a known amount
 TOO_LARGE = "The file is too large."
 
 
@@ -151,6 +153,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         app.state.pool.close()
 
+    parsing = threading.BoundedSemaphore(MAX_PARSING)
     app = FastAPI(title="Milaan", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
 
@@ -288,6 +291,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         content = file.file.read(limit + 1)
         if len(content) > limit:
             raise HTTPException(413, f"The file is larger than {settings.max_upload_mb} MB.")
+        if not parsing.acquire(timeout=10):
+            raise HTTPException(503, "The server is busy reading other files. Try again in a minute.")
         try:
             if source == "portal":
                 parsed = parse_gstr2b(content, client["gstin"], period)
@@ -295,6 +300,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 parsed = parse_purchase_register(content, file.filename or "", period)
         except FileError as e:
             raise HTTPException(422, str(e)) from e
+        finally:
+            parsing.release()
         digest = hashlib.sha256(content).hexdigest()
         return store.save_upload(
             conn, who, client_id, source, period, file.filename or source, digest, parsed.docs, parsed.warnings
