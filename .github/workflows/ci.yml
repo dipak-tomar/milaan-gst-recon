@@ -1,5 +1,6 @@
 name: ci
-on: [push, pull_request]
+# Manual for now: GitHub does not start jobs on this account at the moment. Change to [push, pull_request] when it does.
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

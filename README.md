@@ -190,8 +190,8 @@ The tests run migrations as a role that is not a superuser, as on managed Postgr
 - the namespace refuses a privileged pod
 - an API given the admin connection string never becomes ready, while the old pods keep serving
 
-The CI workflow in `.github/workflows` runs the same commands, but **it has not run on GitHub**: Actions is not
-available on this account at the moment. The results above are from local runs.
+The CI workflow in `.github/workflows` covers the same checks, but **it has never run on GitHub**: jobs do not start on
+this account at the moment, so it is set to manual. The results above are from local runs.
 
 ## Kubernetes
 
