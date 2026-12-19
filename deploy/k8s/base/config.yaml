@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: milaan
+automountServiceAccountToken: false # nothing here talks to the Kubernetes API
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: milaan
+data:
+  MILAAN_TOKEN_MINUTES: "480"
+  MILAAN_MAX_UPLOAD_MB: "20"
+  MILAAN_POOL_SIZE: "10"
+  MILAAN_RUN_LEASE_SECONDS: "120"

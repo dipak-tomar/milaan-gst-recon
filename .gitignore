@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+dist/
+.env
+*.xlsx
+!docs/**/*.xlsx
+demo-output/
+.DS_Store
+deploy/k8s/overlays/local/secrets.env

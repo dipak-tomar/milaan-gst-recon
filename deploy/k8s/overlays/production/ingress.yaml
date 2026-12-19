@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: milaan
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [milaan.example.com]
+      secretName: milaan-tls
+  rules:
+    - host: milaan.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: milaan-api
+                port: { name: http }

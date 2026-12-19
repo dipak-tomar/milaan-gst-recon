@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: milaan-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: milaan-api }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } # a pod that never becomes ready never replaces a good one
+  template:
+    metadata:
+      labels: { app: milaan-api, milaan.dev/database: "yes" }
+    spec:
+      serviceAccountName: milaan
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: milaan-api }
+      containers:
+        - name: api
+          image: milaan
+          args: [serve, --host, 0.0.0.0]
+          ports:
+            - { name: http, containerPort: 8000 }
+          envFrom:
+            - configMapRef: { name: milaan }
+            - secretRef: { name: milaan-api }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          # Liveness does not touch the database: restarting the API does not fix Postgres.
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # Ready means: database reachable, schema current, and this role cannot bypass row-level security.
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 4
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 } # let the Service stop sending traffic first
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 768Mi }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp } # large uploads spill here while they are parsed
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: milaan-api
+spec:
+  selector: { app: milaan-api }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: milaan-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: milaan-api }

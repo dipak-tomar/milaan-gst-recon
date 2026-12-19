@@ -1,0 +1,53 @@
+# Local development. The passwords here are for a throwaway database on your own machine.
+name: milaan
+x-app: &app
+  build: .
+  image: milaan:local
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: local-admin
+      POSTGRES_DB: milaan
+    ports: ["127.0.0.1:${MILAAN_DB_PORT:-55432}:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d milaan -h 127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    <<: *app
+    command: [migrate]
+    environment:
+      MILAAN_ADMIN_DATABASE_URL: postgresql://postgres:local-admin@db:5432/milaan
+      MILAAN_API_DB_PASSWORD: local-api
+      MILAAN_WORKER_DB_PASSWORD: local-worker
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *app
+    command: [serve, --host, 0.0.0.0]
+    environment:
+      MILAAN_DATABASE_URL: postgresql://milaan_api:local-api@db:5432/milaan
+      MILAAN_JWT_SECRET: ${MILAAN_JWT_SECRET:-local-only-secret-change-me-0123456789}
+    ports: ["127.0.0.1:${MILAAN_API_PORT:-8080}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    command: [worker]
+    environment:
+      MILAAN_DATABASE_URL: postgresql://milaan_worker:local-worker@db:5432/milaan
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  db:

@@ -1,0 +1,105 @@
+/* The red is the cloth cover of a bahi-khata, the Indian account book. The page inside is plain, and the one
+   strong element is the spine that joins the books to GSTR-2B: solid when they agree, broken when they do not. */
+:root {
+  --cloth: #7a1f2b;
+  --thread: #f2b632;
+  --ink: #1c2333;
+  --faded: #5a6275;
+  --page: #ffffff;
+  --desk: #eef0f4;
+  --rule: #d4d8e1;
+  --agree: #1d6b4f;
+  --doubt: #9a5b00;
+  --absent: #b3261e;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--desk); color: var(--ink);
+  font: 15px/1.5 "Avenir Next", "Segoe UI", "Noto Sans", "Helvetica Neue", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+header { background: var(--cloth); color: #fff; display: flex; gap: 20px; align-items: center; padding: 12px 28px;
+  border-bottom: 3px solid var(--thread); }
+.brand { color: #fff; font-size: 22px; font-weight: 700; text-decoration: none; letter-spacing: -.01em; }
+#person { margin-left: auto; opacity: .85; }
+main { max-width: 1240px; margin: 0 auto; padding: 28px; outline: none; }
+h1 { font-size: 27px; line-height: 1.2; margin: 0 0 4px; letter-spacing: -.01em; }
+h2 { font-size: 18px; margin: 32px 0 10px; }
+p { margin: 0 0 12px; max-width: 70ch; }
+.quiet { color: var(--faded); }
+a { color: var(--cloth); }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--page); border: 1px solid #9aa2b5; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button.main { background: var(--cloth); border-color: var(--cloth); color: #fff; font-weight: 600; }
+button.main:hover { background: #611621; }
+button:disabled { opacity: .55; cursor: default; }
+header button { background: none; border-color: rgba(255,255,255,.5); padding: 4px 12px; }
+header button:hover { border-color: #fff; }
+:focus-visible { outline: 3px solid var(--thread); outline-offset: 2px; }
+input, select { background: var(--page); border: 1px solid #9aa2b5; border-radius: 6px; padding: 8px 10px; }
+label { display: grid; gap: 4px; font-weight: 600; }
+.sign-in { max-width: 340px; margin: 8vh auto; display: grid; gap: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+
+table { width: 100%; border-collapse: collapse; background: var(--page); }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { color: var(--faded); font-weight: 600; font-size: 14px; }
+.number { text-align: right; white-space: nowrap; }
+td small { display: block; color: var(--faded); }
+
+.files { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+.file { background: var(--page); border: 1px solid var(--rule); padding: 16px; border-radius: 6px; }
+.file strong { display: block; }
+.file input { width: 100%; margin-top: 10px; border-style: dashed; }
+.warnings { margin: 10px 0 0; padding-left: 18px; color: var(--doubt); font-size: 14px; }
+
+/* The return at a glance: what may be claimed, then everything that stands in the way of the rest. */
+.result { display: grid; grid-template-columns: minmax(250px, 1fr) 2.4fr; background: var(--page); border: 1px solid var(--rule); margin: 20px 0; }
+.claimable { padding: 22px 24px; background: var(--agree); color: #fff; border: 0; border-radius: 0; text-align: left; }
+.claimable:hover { background: #175842; }
+.claimable b { display: block; font-size: 30px; line-height: 1.2; letter-spacing: -.02em; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
+.tabs button { border: 0; border-radius: 0; text-align: left; padding: 12px 18px; border-left: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.tabs button:nth-child(n+4) { border-bottom: 0; }
+.tabs button b { display: block; font-size: 18px; }
+.tabs button:hover { background: var(--desk); }
+.result button[aria-pressed=true] { box-shadow: inset 0 -5px 0 var(--thread); }
+
+.pair { display: grid; grid-template-columns: 1fr 72px 1fr; background: var(--page); border: 1px solid var(--rule); border-bottom: 0; }
+.pair:last-of-type { border-bottom: 1px solid var(--rule); }
+.side { padding: 14px 18px; min-width: 0; }
+.side b { overflow-wrap: anywhere; }
+.side .tax { float: right; padding-left: 12px; }
+.side.empty { color: var(--absent); align-self: center; }
+.spine { position: relative; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--rule) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)); }
+.spine::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 3px dashed var(--absent); }
+.pair.claim .spine::before { border-top: 3px solid var(--agree); }
+.pair.review .spine::before { border-top: 3px dotted var(--doubt); }
+.why { grid-column: 1 / -1; border-top: 1px solid var(--rule); padding: 10px 18px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; background: #f8f9fb; }
+.why ul { margin: 0; padding-left: 18px; flex: 1 1 380px; }
+.why .act { color: var(--faded); }
+.sides { display: grid; grid-template-columns: 1fr 72px 1fr; padding: 0 1px; color: var(--faded); font-weight: 600; }
+.sides span { padding: 0 18px 6px; }
+
+.supplier { background: var(--page); border: 1px solid var(--rule); padding: 16px 18px; margin-bottom: 12px; }
+.supplier .top { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+.supplier .top b:last-of-type { margin-left: auto; }
+.supplier pre { font: inherit; white-space: pre-wrap; background: var(--desk); padding: 12px 14px; margin: 12px 0; max-width: 85ch; }
+
+#notice { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 6px; max-width: 90vw; }
+#notice:empty { display: none; }
+#notice.bad { background: var(--absent); }
+
+@media (max-width: 760px) {
+  main { padding: 18px 14px; }
+  header { padding: 10px 14px; gap: 12px; }
+  #person { display: none; }
+  #sign-out { margin-left: auto; }
+  .result { grid-template-columns: 1fr; }
+  .tabs { grid-template-columns: 1fr 1fr; }
+  .pair { grid-template-columns: 1fr; }
+  .spine { height: 18px; }
+  .sides { display: none; }
+  table { display: block; overflow-x: auto; }
+}

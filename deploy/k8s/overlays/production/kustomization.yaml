@@ -1,0 +1,13 @@
+# A starting point for a real cluster with managed Postgres. Before using it, change the image, the host name
+# and the database address range, and create the three Secrets listed in docs/KUBERNETES.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: milaan
+resources:
+  - namespace.yaml
+  - ../../base
+  - ingress.yaml
+  - autoscaling.yaml
+  - database-egress.yaml
+images:
+  - { name: milaan, newName: registry.example.com/milaan, newTag: 0.1.0 }

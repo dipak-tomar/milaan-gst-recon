@@ -1,0 +1,31 @@
+# Adds a firm: sed the capitals, then kubectl create -n milaan -f -   (docs/KUBERNETES.md has the command)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: milaan-create-firm-
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels: { app: milaan-create-firm, milaan.dev/database: "yes" }
+    spec:
+      serviceAccountName: milaan
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: create-firm
+          image: milaan:local
+          args: [create-firm, --code, FIRM_CODE, --name, "FIRM_NAME", --partner, "PARTNER_NAME", --email, PARTNER_EMAIL]
+          envFrom:
+            - secretRef: { name: milaan-migrate }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }

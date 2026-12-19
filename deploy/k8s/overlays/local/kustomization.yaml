@@ -1,0 +1,8 @@
+# A throwaway cluster on your own machine: the app plus a single Postgres pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: milaan
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - ../../base

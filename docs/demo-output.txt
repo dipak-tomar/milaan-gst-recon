@@ -1,0 +1,68 @@
+$ make demo          (container start-up lines removed; all data is synthetic)
+{"status":"ready"}
+firm demo-a-110659 (e1725e20-fe0b-44d7-869e-9ffa1a0ab974); partner partner@example.com
+firm demo-b-110659 (54b6f1b3-ef1e-459d-a9eb-e800e3e07d68); partner partner@example.com
+wrote synthetic files to demo-output
+
+demo-a-110659: partner signs in, adds a client, uploads three months
+  read  111 documents from saptagiri-kitchenware-2026-09-register.csv
+  read  105 documents from saptagiri-kitchenware-2026-09-gstr2b.json
+  read  113 documents from saptagiri-kitchenware-2026-10-register.csv
+  read  114 documents from saptagiri-kitchenware-2026-10-gstr2b.json
+  read  129 documents from saptagiri-kitchenware-2026-11-register.csv
+  read  128 documents from saptagiri-kitchenware-2026-11-gstr2b.json
+  ok  2026-09 reconciled: done
+  ok  2026-10 reconciled: done
+  ok  2026-11 reconciled: done
+
+demo-b-110659: partner signs in, adds a client, uploads three months
+  read  124 documents from meghna-auto-parts-2026-09-register.csv
+  read  116 documents from meghna-auto-parts-2026-09-gstr2b.json
+  read  126 documents from meghna-auto-parts-2026-10-register.csv
+  read  126 documents from meghna-auto-parts-2026-10-gstr2b.json
+  read  109 documents from meghna-auto-parts-2026-11-register.csv
+  read  104 documents from meghna-auto-parts-2026-11-gstr2b.json
+  ok  2026-09 reconciled: done
+  ok  2026-10 reconciled: done
+  ok  2026-11 reconciled: done
+
+Saptagiri Kitchenware, November 2026 return
+  chase           11   ₹    328,912.29
+  claim          107   ₹  2,526,004.01
+  lapsed           1   ₹      6,570.00
+  review          41   ₹  1,178,673.48
+  blocked          3   ₹     64,601.79
+  duplicate        3   ₹    223,240.87
+  not_in_books    10   ₹    246,168.64
+
+One item to review
+  - Number agrees only in its last group of digits: INV/2526-27/0643 in the books, INV/2026-27/0643 in GSTR-2B
+
+A person confirms it and runs again
+  ok  2026-11 reconciled: done
+  ok  claims went up by one: 108
+
+First supplier on the chase list
+  | Dear Aravalli Papers,
+  | 
+  | We have booked this invoice from you, but GSTR-2B for Saptagiri Kitchenware (GSTIN 27LOYFO8320S1ZY) does not show it:
+  | 
+  | TX26090495 dated 24-09-2026, GST ₹1,25,858.68
+  | 
+  | Total GST: ₹1,25,858.68
+  | 
+  | Please report it in your next GSTR-1 against the GSTIN above, or tell us if you already have. We cannot take this credit after 30-11-2027.
+
+The other firm tries this firm's ids
+  ok  read the run: 404
+  ok  read its items: 404
+  ok  download the working paper: 404
+  ok  start a run: 404
+  ok  clients it can list: ['5139cccc-f9d3-4239-baf5-61d0e958d276']
+
+Uploading one client's GSTR-2B to another
+  ok  refused: 422
+      This GSTR-2B belongs to 27LOYFO8320S1ZY, not to this client (27MRRCM0177L1ZL).
+
+All steps behaved as expected.
+
