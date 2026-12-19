@@ -69,6 +69,17 @@ def list_uploads(conn: psycopg.Connection, client_id: UUID) -> list[dict]:
     ).fetchall()
 
 
+def count_documents(conn: psycopg.Connection, client_id: UUID, period: str) -> int:
+    return conn.execute(
+        "SELECT count(*) AS n FROM documents WHERE client_id = %s AND period BETWEEN %s AND %s",
+        (client_id, lookback_start(period), period),
+    ).fetchone()["n"]
+
+
+def open_run_count(conn: psycopg.Connection) -> int:
+    return conn.execute("SELECT count(*) AS n FROM runs WHERE status IN ('queued', 'running')").fetchone()["n"]
+
+
 def load_documents(conn: psycopg.Connection, client_id: UUID, period: str) -> tuple[list[Doc], list[Doc]]:
     rows = conn.execute(
         f"SELECT {_DOC_COLUMNS} FROM documents WHERE client_id = %s AND period BETWEEN %s AND %s ORDER BY id",  # noqa: S608

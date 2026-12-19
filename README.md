@@ -158,8 +158,8 @@ On synthetic data with known answers (20 data sets, 18,694 true pairs, seeds not
 
 **These numbers come from invented data whose mistakes were written by the author of the engine.** They are not a
 forecast for real books. [eval/RESULTS.md](eval/RESULTS.md) has the breakdown by kind of mistake, including where it
-does worst: 69 of 414 invoices with two mistakes at once were missed. About 50,000 invoices against 48,000 took 3.9 to
-6.0 seconds on a laptop.
+does worst: 69 of 414 invoices with two mistakes at once were missed. About 50,000 invoices against 48,000 took a
+median of 3.6 seconds on a laptop that was busy with other work (range 3.4 to 10.8).
 
 There is no language model here. A claim on a tax return has to be explained and repeated, and rules with stated
 reasons do that better.
@@ -167,7 +167,8 @@ reasons do that better.
 ## Tests
 
 ```bash
-make test           # 142 tests against a real Postgres in Docker
+make test           # 149 tests against a real Postgres in Docker
+make sabotage       # breaks isolation seven ways in a copy and checks that the tests notice
 make lint
 make k8s-validate   # schemas only, no cluster
 make k8s-e2e        # creates a kind cluster, deploys, checks, deletes it
@@ -178,7 +179,8 @@ Last run on 19 December 2026, on macOS (Apple silicon), Docker 29.6, Postgres 17
 
 | Check | Result |
 |---|---|
-| `make test` | 142 passed |
+| `make test` | 149 passed |
+| `make sabotage` | all 7 noticed |
 | `make k8s-validate` | 30 resources valid, 0 invalid (kubeconform, strict, Kubernetes 1.36 schemas) |
 | `make k8s-e2e` | passed on a single-node kind cluster, Kubernetes 1.37 |
 

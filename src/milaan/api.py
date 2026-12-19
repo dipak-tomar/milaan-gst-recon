@@ -9,6 +9,7 @@ from uuid import UUID
 import jwt
 import psycopg
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -25,6 +26,46 @@ from .security import DUMMY_HASH, hash_password, issue_token, read_token, verify
 PERIOD = r"^20\d{2}-(0[1-9]|1[0-2])$"
 Period = Annotated[str, Field(pattern=PERIOD)]
 bearer = HTTPBearer(auto_error=False)
+
+
+MAX_OPEN_RUNS = 50
+TOO_LARGE = "The file is too large."
+
+
+class BodyLimit:
+    """Stops reading a request once it is too big, before any of it is parsed or written to disk.
+
+    Only a signed-in caller gets the upload allowance; everyone else gets enough for a sign-in form.
+    """
+
+    def __init__(self, app, secret: str, upload_bytes: int, default_bytes: int = 64 * 1024):
+        self.app, self.secret, self.upload_bytes, self.default_bytes = app, secret, upload_bytes, default_bytes
+
+    def _limit(self, scope) -> int:
+        token = dict(scope["headers"]).get(b"authorization", b"").decode("latin-1").removeprefix("Bearer ")
+        try:
+            read_token(token, self.secret)
+        except (ValueError, jwt.PyJWTError):
+            return self.default_bytes
+        return self.upload_bytes + self.default_bytes  # room for the form around the file
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        limit, received = self._limit(scope), 0
+
+        async def counted():
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise HTTPException(413, TOO_LARGE)  # FastAPI passes this on from its form parser
+            return message
+
+        declared = dict(scope["headers"]).get(b"content-length", b"0")
+        if not declared.isdigit() or int(declared) > limit:
+            return await JSONResponse({"detail": TOO_LARGE}, 413)(scope, receive, send)
+        await self.app(scope, counted, send)
 
 
 class Login(BaseModel):
@@ -82,6 +123,9 @@ Who = Annotated[Identity, Depends(identify)]
 
 def tenant_connection(request: Request, who: Who) -> Iterator[psycopg.Connection]:
     with tenant(request.app.state.pool, who) as conn:
+        # The policies already hide everything from an inactive user; this gives them a clear answer as well.
+        if conn.execute("SELECT app_role() AS role").fetchone()["role"] is None:
+            raise HTTPException(401, "This account is no longer active.")
         yield conn
 
 
@@ -109,6 +153,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Milaan", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
+
+    # Added first, so it sits inside the middleware below, which would wrap its 413 in an exception group.
+    app.add_middleware(BodyLimit, secret=settings.jwt_secret, upload_bytes=settings.max_upload_mb * 1024 * 1024)
 
     @app.middleware("http")
     async def headers(request: Request, call_next):
@@ -163,14 +210,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/me", tags=["people"])
     def me(conn: Conn, who: Who):
-        row = conn.execute(
-            """SELECT u.id, u.name, u.email, u.role, f.name AS firm FROM users u JOIN firms f ON f.id = u.firm_id
-               WHERE u.id = %s AND u.active""",
+        return conn.execute(
+            """SELECT u.id, u.name, u.email, u.role, f.name AS firm
+               FROM users u JOIN firms f ON f.id = u.firm_id WHERE u.id = %s""",
             (who.user_id,),
         ).fetchone()
-        if row is None:
-            raise HTTPException(401, "This account is no longer active.")
-        return row
 
     @app.get("/api/users", tags=["people"])
     def users(conn: Conn):
@@ -261,6 +305,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/clients/{client_id}/runs", status_code=202, tags=["runs"])
     def start_run(client_id: UUID, body: NewRun, conn: Conn, who: Who):
         found(store.get_client(conn, client_id), "client")
+        if store.open_run_count(conn) >= MAX_OPEN_RUNS:
+            raise HTTPException(429, "Too many runs are waiting. Try again when some have finished.")
         return store.create_run(conn, who, client_id, body.period, body.tolerance)
 
     @app.get("/api/runs/{run_id}", tags=["runs"])

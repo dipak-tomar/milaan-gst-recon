@@ -167,10 +167,10 @@ def test_a_deactivated_user_with_a_valid_token_sees_nothing(two_firms, api, api_
     ours, _ = two_firms
     r = api.patch(f"/api/users/{ours.staff_id}", headers=ours.partner, json={"active": False})
     assert r.status_code == 200
-    assert api.get("/api/me", headers=ours.staff).status_code == 401
-    assert api.get("/api/clients", headers=ours.staff).json() == []
+    for path in ("me", "users", "clients", f"runs/{ours.run}"):
+        assert api.get(f"/api/{path}", headers=ours.staff).status_code == 401
     with tenant(api_pool, ours.as_staff) as conn:
-        assert all(count(conn, t) == 0 for t in ("clients", *CLIENT_TABLES))
+        assert {t: count(conn, t) for t in ALL_TABLES} == dict.fromkeys(ALL_TABLES, 0)
 
 
 def test_staff_cannot_do_partner_work(firm, api, rng):
@@ -210,10 +210,10 @@ def test_a_pooled_connection_keeps_no_tenant(two_firms, database):
             assert count(conn, "clients") == 0
 
 
-def test_a_user_id_from_one_firm_with_another_firms_id_sees_no_client_data(two_firms, api_pool):
+def test_a_user_id_from_one_firm_with_another_firms_id_sees_nothing(two_firms, api_pool):
     ours, theirs = two_firms
     with tenant(api_pool, Identity(theirs.id, ours.as_partner.user_id)) as conn:
-        assert all(count(conn, t) == 0 for t in ("clients", *CLIENT_TABLES))
+        assert {t: count(conn, t) for t in ALL_TABLES} == dict.fromkeys(ALL_TABLES, 0)
 
 
 def test_the_worker_cannot_look_up_logins_and_the_api_cannot_claim_runs(api_pool, worker_pool):

@@ -11,8 +11,8 @@ curl -fsS "$url/readyz"; echo
 tag=$(date +%H%M%S)
 password=$(openssl rand -hex 12)
 for who in a b; do
-  docker compose run --rm migrate create-firm --code "demo-$who-$tag" --name "Demo Firm $who" \
-    --partner "Demo Partner" --email partner@example.com --password "$password"
+  docker compose run --rm -e MILAAN_PARTNER_PASSWORD="$password" migrate create-firm --code "demo-$who-$tag" --name "Demo Firm $who" \
+    --partner "Demo Partner" --email partner@example.com
 done
 uv run milaan demo-files demo-output
 uv run python scripts/demo.py "$url" demo-output "demo-a-$tag:$password" "demo-b-$tag:$password"

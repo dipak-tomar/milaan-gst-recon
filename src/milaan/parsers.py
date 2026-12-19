@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import re
+import zipfile
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -17,7 +18,9 @@ import openpyxl
 from .engine import Doc
 from .gst import is_valid_gstin
 
-MAX_ROWS = 200_000
+MAX_ROWS = 50_000
+MAX_COLUMNS = 100
+MAX_UNZIPPED = 300 * 1024 * 1024  # an .xlsx is a zip file; a small one can unpack to gigabytes
 
 
 class FileError(ValueError):
@@ -39,7 +42,7 @@ def _amount(value) -> Decimal:
     if text.startswith("(") and text.endswith(")"):
         text = "-" + text[1:-1]
     number = Decimal(text)
-    if not number.is_finite():
+    if not number.is_finite() or abs(number) >= 10**13:
         raise InvalidOperation
     return number.quantize(Decimal("0.01"))
 
@@ -194,9 +197,16 @@ def _find_header(rows: list[tuple]) -> tuple[int, dict[str, int]]:
 def _read_table(content: bytes, filename: str) -> list[tuple]:
     if filename.lower().endswith((".xlsx", ".xlsm")):
         try:
+            # Python's zipfile never inflates a member past the size declared here, so a forged size does not help.
+            unzipped = sum(member.file_size for member in zipfile.ZipFile(io.BytesIO(content)).infolist())
+        except zipfile.BadZipFile as e:
+            raise FileError("This Excel file could not be opened.") from e
+        if unzipped > MAX_UNZIPPED:
+            raise FileError("This Excel file is too large once unpacked. Export the register as CSV instead.")
+        try:
             book = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
             rows = []
-            for row in book.worksheets[0].iter_rows(values_only=True):
+            for row in book.worksheets[0].iter_rows(values_only=True, max_col=MAX_COLUMNS):
                 rows.append(row)
                 if len(rows) > MAX_ROWS:
                     break
@@ -207,7 +217,10 @@ def _read_table(content: bytes, filename: str) -> list[tuple]:
             text = content.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = content.decode("cp1252", errors="replace")
-        rows = [tuple(r) for r in csv.reader(io.StringIO(text))]
+        try:
+            rows = [tuple(r) for r in csv.reader(io.StringIO(text))]
+        except csv.Error as e:
+            raise FileError("This CSV file could not be read.") from e
     if len(rows) > MAX_ROWS:
         raise FileError(f"More than {MAX_ROWS:,} rows in one file.")
     return rows

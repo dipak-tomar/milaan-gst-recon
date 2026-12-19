@@ -52,11 +52,14 @@ k get pods
 
 say "Add two firms and run the demo through the Service"
 password=$(openssl rand -hex 12)
+k create secret generic milaan-new-partner --from-literal=MILAAN_PARTNER_PASSWORD="$password"
 for who in a b; do
   sed -e "s/FIRM_CODE/demo-$who/" -e "s/FIRM_NAME/Demo Firm $who/" -e 's/PARTNER_NAME/Demo Partner/' \
-    -e "s/PARTNER_EMAIL/partner@example.com, --password, $password/" deploy/k8s/create-firm.yaml | k create -f - -o name
+    -e 's/PARTNER_EMAIL/partner@example.com/' deploy/k8s/create-firm.yaml | k create -f - -o name
 done
 k wait --for=condition=complete job -l '!app.kubernetes.io/part-of' --timeout=120s
+k logs -l app=milaan-create-firm | grep -q "$password" && fail "password in the job log"
+k delete secret milaan-new-partner >/dev/null
 port=18080
 k port-forward service/milaan-api $port:80 >"$work/forward.log" 2>&1 &
 forward=$!

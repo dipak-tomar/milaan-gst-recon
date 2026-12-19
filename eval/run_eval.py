@@ -111,7 +111,7 @@ if __name__ == "__main__":
         print({k: dict(v) for k, v in stats.items()})
         print({k: dict(v) for k, v in kinds.items()})
         sys.exit()
-    machine = "Engine time, one process, five runs each, on an Apple M1 Pro laptop in normal use:"
+    machine = "Engine time, one process, five runs each:"
     text = f"{report()}\n\n{machine}\n\n{timing()}\n"
     print(text)
     if "--write" in sys.argv:

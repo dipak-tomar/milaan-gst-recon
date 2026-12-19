@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     admin_database_url: str = ""
     api_db_password: str = ""
     worker_db_password: str = ""
+    partner_password: str = ""  # create-firm only
 
     jwt_secret: str = ""
     token_minutes: int = 480

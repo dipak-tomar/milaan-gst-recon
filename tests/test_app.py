@@ -13,6 +13,8 @@ from milaan.config import Settings
 from milaan.db import tenant
 from milaan.worker import process_next
 
+PASSWORD = "correct-horse-battery"
+
 
 def test_from_upload_to_claim(api, firm, load, worker_pool, worker_settings):
     client = firm.clients[0]
@@ -101,16 +103,60 @@ def test_bad_uploads_are_explained(api, firm):
     assert send("books", "x.csv", b"a,b", period="2026-13").status_code == 422
 
 
-def test_upload_size_is_limited(database, firm):
-    small = Settings(database_url=database.api, jwt_secret="t" * 32, max_upload_mb=0)
+def test_big_requests_are_cut_off_before_they_are_parsed(database, firm):
+    small = Settings(database_url=database.api, jwt_secret="t" * 32, max_upload_mb=1)
+    path = f"/api/clients/{firm.clients[0]['id']}/uploads"
+    form = {"source": "books", "period": "2026-11"}
+    sent = 0
+
+    def stream(chunks):  # no Content-Length, so only counting catches it
+        nonlocal sent
+        yield b'--x\r\nContent-Disposition: form-data; name="file"; filename="a.csv"\r\n\r\n'
+        for _ in range(chunks):
+            sent += 65536
+            yield b"x" * 65536
+
     with TestClient(create_app(small)) as api:
-        r = api.post(
-            f"/api/clients/{firm.clients[0]['id']}/uploads",
-            headers=firm.partner,
-            data={"source": "books", "period": "2026-11"},
-            files={"file": ("x.csv", b"aa")},
+        big = {"file": ("x.csv", b"a" * 3 * 1024 * 1024)}
+        assert api.post(path, headers=firm.partner, data=form, files=big).status_code == 413
+        headers = {**firm.partner, "Content-Type": "multipart/form-data; boundary=x"}
+        assert api.post(path, headers=headers, content=stream(100)).status_code == 413
+        # Without a valid token even a modest file is refused, and nothing tells the caller more.
+        medium = {"file": ("x.csv", b"a" * 200 * 1024)}
+        assert api.post(path, data=form, files=medium).status_code == 413
+        assert api.post(path, headers=firm.partner, data=form, files=medium).status_code == 422  # read, then refused
+
+
+def test_a_firm_cannot_fill_the_queue(api, firm, superuser):
+    client = firm.clients[0]["id"]
+    superuser.execute(
+        """INSERT INTO runs (firm_id, client_id, period, requested_by)
+           SELECT %s, %s, '2026-11', %s FROM generate_series(1, 50)""",
+        (firm.id, client, firm.as_partner.user_id),
+    )
+    r = api.post(f"/api/clients/{client}/runs", headers=firm.partner, json={"period": "2026-11"})
+    assert r.status_code == 429
+
+
+def test_create_firm_never_prints_a_password_to_a_log(database):
+    import os
+    import subprocess
+    import sys
+
+    def run(**env):
+        args = ["create-firm", "--code", "quiet-firm", "--name", "Quiet", "--email", "p@firm.test", "--partner", "P"]
+        return subprocess.run(
+            [sys.executable, "-m", "milaan.cli", *args],
+            env={**os.environ, "MILAAN_ADMIN_DATABASE_URL": database.admin, **env},
+            capture_output=True,
+            text=True,
         )
-    assert r.status_code == 413
+
+    missing = run()
+    assert missing.returncode != 0 and "MILAAN_PARTNER_PASSWORD" in missing.stderr
+    created = run(MILAAN_PARTNER_PASSWORD=PASSWORD)
+    assert created.returncode == 0, created.stderr
+    assert PASSWORD not in created.stdout + created.stderr
 
 
 def test_invalid_gstin_is_refused(api, firm):

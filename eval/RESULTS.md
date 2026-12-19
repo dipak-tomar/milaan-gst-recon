@@ -41,10 +41,10 @@ Claimed or put in front of a person: 0.9952 of true pairs.
 | compound | 414 | 38 | 118 | 227 | 69 |
 | late | 433 | 433 | 433 | 0 | 0 |
 
-Engine time, one process, five runs each, on an Apple M1 Pro laptop in normal use:
+Engine time, one process, five runs each, on an Apple M1 Pro laptop that was also rendering video (the slowest runs show it):
 
 | Books rows | GSTR-2B rows | Median | Range |
 |---|---|---|---|
-| 986 | 975 | 0.05 s | 0.04 to 0.06 s |
-| 9,878 | 9,702 | 0.58 s | 0.52 to 0.87 s |
-| 49,546 | 48,459 | 4.50 s | 3.86 to 6.02 s |
+| 986 | 975 | 0.06 s | 0.05 to 0.08 s |
+| 9,878 | 9,702 | 0.82 s | 0.63 to 1.28 s |
+| 49,546 | 48,459 | 3.62 s | 3.39 to 10.77 s |

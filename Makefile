@@ -1,8 +1,11 @@
-.PHONY: test eval lint up down demo k8s-validate k8s-e2e k8s-apply
+.PHONY: test sabotage eval lint up down demo k8s-validate k8s-e2e k8s-apply
 
 test:  ## real Postgres in Docker, migrations run by a role that is not a superuser
 	docker compose up -d --wait db
 	uv run pytest
+
+sabotage:  ## break isolation on purpose and check that the tests notice
+	./scripts/sabotage.sh
 
 eval:  ## matching quality and speed on synthetic data, saved to eval/RESULTS.md
 	uv run python eval/run_eval.py --write

@@ -27,6 +27,7 @@ Not in the repository. Each workload gets only its own:
 |---|---|---|
 | `milaan-migrate` | `MILAAN_ADMIN_DATABASE_URL`, `MILAAN_API_DB_PASSWORD`, `MILAAN_WORKER_DB_PASSWORD` | migration and create-firm Jobs |
 | `milaan-api` | `MILAAN_DATABASE_URL` (as `milaan_api`), `MILAAN_JWT_SECRET` | API |
+| `milaan-new-partner` | `MILAAN_PARTNER_PASSWORD` | create-firm Job; delete it afterwards |
 | `milaan-worker` | `MILAAN_DATABASE_URL` (as `milaan_worker`) | worker |
 
 `scripts/k8s_e2e.sh` shows the commands. The admin role needs `CREATEROLE` and ownership of the database, not
@@ -45,11 +46,13 @@ of the code as well.
 Add a firm:
 
 ```bash
+kubectl create secret generic milaan-new-partner -n milaan --from-literal=MILAAN_PARTNER_PASSWORD="$(openssl rand -base64 18)"
 sed -e 's/FIRM_CODE/mehta-co/' -e 's/FIRM_NAME/Mehta \& Co/' -e 's/PARTNER_NAME/Asha Mehta/' \
     -e 's/PARTNER_EMAIL/asha@example.com/' deploy/k8s/create-firm.yaml | kubectl create -n milaan -f -
 ```
 
-The Job prints a generated password to its log. Change the image name in that file for a real registry.
+The password is never an argument and never printed, so it stays out of pod specs and logs. Pass it to the partner,
+then delete the Secret. Change the image name in that file for a real registry.
 
 ## Choices
 

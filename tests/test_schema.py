@@ -66,7 +66,7 @@ def test_unique_constraints_do_not_reveal_other_firms(superuser):
     assert leaks == []
 
 
-def test_security_definer_functions_are_the_two_we_know(superuser):
+def test_security_definer_functions_are_the_ones_we_know(superuser):
     rows = superuser.execute(
         """SELECT proname, proowner::regrole::text AS owner, proconfig,
                   has_function_privilege('milaan_api', oid, 'EXECUTE') AS api,
@@ -74,6 +74,7 @@ def test_security_definer_functions_are_the_two_we_know(superuser):
            FROM pg_proc WHERE pronamespace = 'milaan'::regnamespace AND prosecdef ORDER BY proname"""
     ).fetchall()
     assert [(r["proname"], r["owner"], r["api"], r["worker"]) for r in rows] == [
+        ("app_role", "milaan_auth", True, True),  # the caller's own role, nothing else
         ("claim_run", "milaan_dispatch", False, True),
         ("login_lookup", "milaan_auth", True, False),
     ]

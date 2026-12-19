@@ -23,6 +23,10 @@ from functools import lru_cache
 
 from .gst import claim_deadline, filing_date, fy_start, is_valid_gstin, pan_of
 
+# Limits that only a broken or hostile file reaches. They keep the work proportional to the number of rows.
+MAX_CANDIDATES = 25  # GSTR-2B documents compared with one booking
+MAX_PAIRS = 1_000_000  # kept for the final assignment, per run
+
 ZERO = Decimal(0)
 HEADS = ("igst", "cgst", "sgst", "cess")
 
@@ -35,6 +39,10 @@ BUCKETS = {
     "duplicate": "Booked more than once. Reverse the extra entry.",
     "lapsed": "Past the section 16(4) deadline. No credit can be claimed.",
 }
+
+
+class TooManyLookalikes(ValueError):
+    """So many documents resemble each other that matching them would mean nothing."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,14 +250,20 @@ def _compare(
 def _repair_gstins(books: list[Doc], portal: list[Doc]) -> dict[int, str]:
     """For a booked GSTIN that fails its check digit, find the one portal supplier it is a slip away from."""
     known = {p.gstin for p in portal}
+    # One slip changes the first seven characters or the last seven, never both (the eighth is in neither).
+    halves: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for g in sorted(known):
+        halves["first", g[:7]].append(g)
+        halves["last", g[8:]].append(g)
     fixes: dict[str, str | None] = {}
     out = {}
     for i, b in enumerate(books):
         if b.gstin in known or is_valid_gstin(b.gstin):
             continue
         if b.gstin not in fixes:
-            near = [g for g in known if one_slip_apart(b.gstin, g)]
-            fixes[b.gstin] = near[0] if len(near) == 1 else None
+            alike = [*halves.get(("first", b.gstin[:7]), ()), *halves.get(("last", b.gstin[8:]), ())]
+            near = {g for g in alike if one_slip_apart(b.gstin, g)} if len(alike) <= 1000 else set()
+            fixes[b.gstin] = near.pop() if len(near) == 1 else None
         if fixes[b.gstin]:
             out[i] = fixes[b.gstin]
     return out
@@ -274,18 +288,27 @@ def _candidates(
     for i in live:
         b, n = books[i], book_numbers[i]
         block = (pan_of(repaired.get(i, b.gstin)), b.doc_type)
-        found = set(index.get((*block, "canonical", n.canonical), ()))
+        # The likeliest places first, because the list is cut off at MAX_CANDIDATES.
+        keys = [(*block, "canonical", n.canonical)]
         if n.digits:
-            found.update(index.get((*block, "digits", n.digits), ()))
-        for day in range(-3, 4):
+            keys.append((*block, "digits", n.digits))
+        for day in (0, -1, 1, -2, 2, -3, 3):
             for rupee in range(-reach, reach + 1):
-                found.update(index.get((*block, "tax", b.date + timedelta(day), int(b.tax) + rupee), ()))
+                keys.append((*block, "tax", b.date + timedelta(day), int(b.tax) + rupee))
+        found: dict[int, None] = {}  # used as an ordered set
+        for key in keys:
+            for j in index.get(key, ()):
+                if len(found) >= MAX_CANDIDATES:
+                    break
+                found[j] = None
         for j in found:
             if (b.key, portal[j].key) in refused:
                 continue
             result = _compare(b, portal[j], n, portal_numbers[j], tol, i in repaired)
             if result:
                 pairs.append(Pair(i, j, result[0], result[1], tuple(result[2])))
+        if len(pairs) > MAX_PAIRS:
+            raise TooManyLookalikes("Too many invoices look alike. Check the files for repeated rows.")
     return pairs
 
 

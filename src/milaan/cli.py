@@ -2,6 +2,7 @@ import argparse
 import logging
 import random
 import secrets
+import sys
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -63,7 +64,6 @@ def main() -> None:
     firm = commands.add_parser("create-firm", help="add a firm and its first partner")
     for option in ("code", "name", "email", "partner"):
         firm.add_argument(f"--{option}", required=True)
-    firm.add_argument("--password", help="generated and printed if left out")
     files = commands.add_parser("demo-files", help="write synthetic GSTR-2B and purchase register files")
     files.add_argument("folder", type=Path)
     args = parser.parse_args()
@@ -85,11 +85,18 @@ def main() -> None:
 
         work(settings)
     elif args.command == "create-firm":
-        password = args.password or secrets.token_urlsafe(15)
+        # Not an option: arguments show up in process lists and pod specs. Not printed unless a person is
+        # watching: anything a Job prints ends up in the cluster's logs.
+        password = settings.partner_password
+        generated = not password
+        if generated:
+            if not sys.stdout.isatty():
+                parser.error("set MILAAN_PARTNER_PASSWORD")
+            password = secrets.token_urlsafe(15)
+        if len(password) < 12:
+            parser.error("the password must be at least 12 characters")
         firm_id = create_firm(settings.admin_database_url, args.code, args.name, args.email, args.partner, password)
-        print(
-            f"firm {args.code} ({firm_id}); partner {args.email}" + ("" if args.password else f", password {password}")
-        )
+        print(f"firm {args.code} ({firm_id}); partner {args.email}" + (f", password {password}" if generated else ""))
     elif args.command == "demo-files":
         write_demo_files(args.folder)
         print(f"wrote synthetic files to {args.folder}")

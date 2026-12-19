@@ -151,3 +151,25 @@ def test_missing_columns_are_named():
         parse_purchase_register(b"Date,Taxable Value\n1,2", "r.csv", "2026-11")
     with pytest.raises(FileError, match="could not be opened"):
         parse_purchase_register(b"not a workbook", "r.xlsx", "2026-11")
+
+
+def test_a_spreadsheet_that_unpacks_to_gigabytes_is_refused_unopened():
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z, z.open("xl/worksheets/sheet1.xml", "w") as sheet:
+        for _ in range(310):
+            sheet.write(bytes(1024 * 1024))
+    assert len(out.getvalue()) < 1024 * 1024
+    with pytest.raises(FileError, match="too large once unpacked"):
+        parse_purchase_register(out.getvalue(), "r.xlsx", "2026-11")
+
+
+def test_absurd_amounts_are_skipped():
+    parsed = register(f"05-11-2026,Acme,{CLIENT},Purchase,1,A/1,1e300,18,,")
+    assert parsed.docs == [] and "amount" in parsed.warnings[0]
+
+
+def test_a_csv_with_one_enormous_field_is_refused_politely():
+    with pytest.raises(FileError, match="could not be read"):
+        parse_purchase_register(b"a" * 200_000, "r.csv", "2026-11")

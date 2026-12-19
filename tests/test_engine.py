@@ -267,3 +267,32 @@ def test_rupees_use_indian_grouping():
         "₹12,34,567.50",
         "-₹1,00,000.00",
     ]
+
+
+def test_hostile_files_cannot_make_the_work_explode():
+    """Every row identical in number, date and tax: without limits this is 400 million comparisons."""
+    import time
+
+    n = 20_000
+    b = [books("1", taxable=Decimal(i)) for i in range(n)]
+    b = [replace(x, igst=Decimal(1800) + Decimal(i % 100) / 1000 + Decimal(i) / 10**9) for i, x in enumerate(b)]
+    p = [portal("1")] * n
+    start = time.perf_counter()
+    items = reconcile(b, p, "2026-11")
+    assert time.perf_counter() - start < 30
+    assert sum(1 for i in items if i.books) == n
+
+
+def test_many_bad_gstins_are_not_compared_with_every_supplier():
+    import random
+
+    from milaan.synth import make_gstin
+
+    rng = random.Random(3)
+    good = [make_gstin(rng) for _ in range(5000)]
+    bad = [g[:9] + ("1" if g[9] != "1" else "2") + g[10:] for g in good]
+    from milaan.engine import _repair_gstins
+
+    fixes = _repair_gstins([books(gstin=g) for g in bad], [portal(gstin=g) for g in good])
+    assert all(fixes[i] == good[i] for i in fixes)
+    assert len(fixes) > 4900

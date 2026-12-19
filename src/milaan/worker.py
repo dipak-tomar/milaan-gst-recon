@@ -12,7 +12,9 @@ from psycopg_pool import ConnectionPool
 from . import store
 from .config import Settings
 from .db import Identity, assert_role_is_confined, is_migrated, open_pool, tenant
-from .engine import reconcile, summarise
+from .engine import TooManyLookalikes, reconcile, summarise
+
+MAX_DOCUMENTS = 200_000  # read into memory for one run
 
 log = logging.getLogger("milaan.worker")
 
@@ -36,6 +38,9 @@ def process_next(pool: ConnectionPool, settings: Settings) -> bool:
             if run is None:  # they lost access to the client after asking
                 log.warning("run %s: requester can no longer see this client", job["run_id"])
                 return True
+            if store.count_documents(conn, run["client_id"], run["period"]) > MAX_DOCUMENTS:
+                store.fail_run(conn, run["id"], job["attempt"], f"More than {MAX_DOCUMENTS:,} documents to compare.")
+                return True
             books, portal = store.load_documents(conn, run["client_id"], run["period"])
             decisions = store.load_decisions(conn, run["client_id"], run["period"])
         items = reconcile(books, portal, run["period"], run["tolerance"], decisions)
@@ -43,6 +48,9 @@ def process_next(pool: ConnectionPool, settings: Settings) -> bool:
             saved = store.finish_run(conn, who, run, job["attempt"], items, summarise(items))
         log.info("run %s: %s in %.2fs (%d books, %d portal)", run["id"], "done" if saved else "superseded",
                  time.perf_counter() - started, len(books), len(portal))  # fmt: skip
+    except TooManyLookalikes as e:
+        with tenant(pool, who) as conn:
+            store.fail_run(conn, job["run_id"], job["attempt"], str(e))
     except Exception:
         log.exception("run %s failed", job["run_id"])
         with tenant(pool, who) as conn:
